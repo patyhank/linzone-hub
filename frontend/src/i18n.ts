@@ -1,11 +1,15 @@
 export type Language = 'zh-TW' | 'en' | 'pl';
 
-const translations: Record<Exclude<Language, 'zh-TW'>, Record<string, string>> = {
+const translations: Record<Language, Record<string, string>> = {
+  'zh-TW': {
+    'Default headset profile': '預設耳機設定檔',
+  },
   en: {
     'Ready': 'Ready',
     'Battery N/A': 'Battery N/A',
     'Battery': 'Battery',
     'No device': 'No device',
+    'Default headset profile': 'Default headset profile',
     'L': 'L',
     'R': 'R',
     'Case': 'Case',
@@ -177,6 +181,7 @@ const translations: Record<Exclude<Language, 'zh-TW'>, Record<string, string>> =
     'Battery N/A': 'Bateria: brak danych',
     'Battery': 'Bateria',
     'No device': 'Brak urządzenia',
+    'Default headset profile': 'Domyślny profil słuchawek',
     'L': 'L',
     'R': 'P',
     'Case': 'Etui',
@@ -346,6 +351,5 @@ const translations: Record<Exclude<Language, 'zh-TW'>, Record<string, string>> =
 };
 
 export function translate(language: Language, text: string): string {
-  if (language === 'zh-TW') return text;
   return translations[language][text] ?? text;
 }

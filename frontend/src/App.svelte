@@ -80,8 +80,8 @@
   let assignSlot = $state(0), assignAction = $state(1);
   let mouseProfile = $state(1), mouseDpi = $state(800), mouseReportRate = $state(1000), mouseLod = $state(1), mouseBrightness = $state(128), mouseRed = $state(255), mouseGreen = $state(255), mouseBlue = $state(255), mouseMotionSync = $state(false), mouseSensorSnap = $state(false);
   let mouseButtonIndex = $state(4), mouseButtonTypeDef = $state(255), mouseButtonKeyType = $state(255), mouseButtonKeyCode1 = $state(0), mouseButtonKeyCode2 = $state(0), mouseButtonPreset = $state('Default');
-  let profileName = $state('Default headset profile'), selectedPreset = $state('FLAT'), selectedAxis = $state('STANDARD'), eqValues = $state(eqBands.map(() => 0));
-  let profiles: Profile[] = $state([{ id: 1, name: 'Default headset profile', preset: 'FLAT', axis: 'STANDARD', eq: eqBands.map(() => 0), controls: {} }]);
+  let profileName = $state(t('Default headset profile')), selectedPreset = $state('FLAT'), selectedAxis = $state('STANDARD'), eqValues = $state(eqBands.map(() => 0));
+  let profiles: Profile[] = $state([{ id: 1, name: t('Default headset profile'), preset: 'FLAT', axis: 'STANDARD', eq: eqBands.map(() => 0), controls: {} }]);
   let liveTimers: Record<string, number> = {};
   let stateRequestId = 0;
 
@@ -94,7 +94,10 @@
   function stateText(state?: SimpleState | null): string { return state?.value === undefined || state?.value === null ? t('N/A') : String(state.value); }
   function activeDevice(): DeviceSummary | null { return devices.find((d) => d.index === selectedIndex) ?? null; }
   function isMouseDevice(device?: DeviceSummary | null): boolean { return device?.kind === 'mouse'; }
-  function mouseButtonName(index: number): string { return t(mouseButtons.find(([value]) => value === index)?.[1] as string ?? `Button ${index}`); }
+  function mouseButtonName(index: number): string {
+    const name = mouseButtons.find(([value]) => value === index)?.[1];
+    return name ? t(name) : `${t('Button')} ${index}`;
+  }
   function mouseTypeDefText(value: number): string { return t(mouseTypeDefs.find(([id]) => id === value)?.[1] as string ?? `0x${value.toString(16).toUpperCase().padStart(2, '0')}`); }
   function mouseKeyTypeText(value: number): string { return t(mouseKeyTypes.find(([id]) => id === value)?.[1] as string ?? `0x${value.toString(16).toUpperCase().padStart(2, '0')}`); }
   function mouseKeyText(button: MouseButtonState): string { return `${mouseKeyTypeText(button.keyType)} ${button.keyCode1}/${button.keyCode2}`; }
@@ -302,7 +305,12 @@
     if (savedLanguage === 'zh-TW' || savedLanguage === 'en' || savedLanguage === 'pl') language = savedLanguage;
     document.documentElement.lang = language;
     const saved = localStorage.getItem('linzone.profiles');
-    if (saved) profiles = JSON.parse(saved);
+    if (saved) {
+      profiles = JSON.parse(saved);
+    } else {
+      profileName = t('Default headset profile');
+      profiles = [{ id: 1, name: profileName, preset: 'FLAT', axis: 'STANDARD', eq: eqBands.map(() => 0), controls: {} }];
+    }
     void refreshDevices();
 
     const timer = window.setInterval(() => {
