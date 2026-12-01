@@ -41,6 +41,9 @@ h1 { font-size: 1.8rem; letter-spacing: 0; }
 h2 { font-size: 1.05rem; }
 .brand p, .muted, .panel-title span, small { color: #8d9bab; }
 .actions, .button-row { display: flex; gap: 0.65rem; flex-wrap: wrap; justify-content: flex-end; }
+.language-select { display: flex; align-items: center; gap: 0.5rem; }
+.language-select span { color: #8d9bab; }
+.language-select select { width: auto; min-width: 140px; }
 .banner { margin-bottom: 16px; padding: 0.85rem 1rem; border-radius: 8px; border: 1px solid #29465e; background: #10202c; color: #bde6ff; overflow-wrap: anywhere; }
 .banner.error { border-color: #984456; color: #ffd4dc; background: #35141c; }
 .layout { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }

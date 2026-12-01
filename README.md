@@ -9,6 +9,7 @@ It provides a Wails/Svelte GUI, a Go CLI, Arch Linux packaging, and an optional 
 ## Features
 
 - Desktop GUI for Sony INZONE device status and controls.
+- GUI language selection for Traditional Chinese, English, and Polish.
 - CLI tooling for probing and debugging INZONE HID / serial protocols.
 - INZONE Buds battery support for left earbud, right earbud, and case.
 - INZONE H9 / H7 USB VCOM serial support for supported H9/H7 modes.
@@ -151,13 +152,13 @@ go run ./cmd/inzone-cli serial-debug 0
 
 ## CI
 
-GitHub Actions runs:
+GitHub Actions runs on every branch push and pull request:
 
 - Go tests
 - Svelte checks
 - frontend production build
 - Linux production binary build
-- Arch package smoke tests for `PKGBUILD` and `PKGBUILD.dkms`
+- Arch package builds for `PKGBUILD` and `PKGBUILD.dkms`; the `.pkg.tar.zst` files are available as a 30-day Actions artifact.
 
 ## License
 
