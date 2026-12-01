@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/patyhank/linzone-hub/internal/protocol"
 	airoha "github.com/patyhank/linzone-hub/internal/protocol/airoha"
@@ -15,6 +17,8 @@ import (
 )
 
 type Service struct{}
+
+var deviceIOMu sync.Mutex
 
 func NewService() *Service { return &Service{} }
 
@@ -174,6 +178,9 @@ func (s *Service) ListDevices() ([]DeviceSummary, error) {
 }
 
 func (s *Service) GetDeviceState(index int) (*DeviceState, error) {
+	deviceIOMu.Lock()
+	defer deviceIOMu.Unlock()
+
 	base, err := deviceByIndex(index)
 	if err != nil {
 		return nil, err
@@ -236,6 +243,15 @@ func (s *Service) GetDeviceState(index int) (*DeviceState, error) {
 			}
 		} else {
 			state.Warnings = append(state.Warnings, err.Error())
+		}
+		if state.Battery.Left == nil && state.Battery.Right == nil && state.Battery.Case == nil {
+			if bi, err := buds.GetBatteryQuick(); err == nil && bi != nil {
+				state.Battery.Left = batteryCell(bi.LeftPercent, bi.LeftStatus)
+				state.Battery.Right = batteryCell(bi.RightPercent, bi.RightStatus)
+				state.Battery.Case = batteryCell(bi.CasePercent, bi.CaseStatus)
+			} else if sysBatt, ok := readSysfsBatteryState(base.VendorID, base.ProductID, true); ok {
+				state.Battery = sysBatt
+			}
 		}
 		if vol, err := buds.GetHeadphoneVolume(); err == nil {
 			state.HeadphoneVolume = budsVolume(vol)
@@ -791,6 +807,9 @@ func openHeadset(index int) (*hid.Device, DeviceSummary, func(), error) {
 }
 
 func withHeadset(index int, fn func(*hid.Device, DeviceSummary) error) error {
+	deviceIOMu.Lock()
+	defer deviceIOMu.Unlock()
+
 	base, err := deviceByIndex(index)
 	if err != nil {
 		return err
@@ -883,6 +902,9 @@ func legacyDeviceByIndex(index int) (usb.DeviceInfo, bool, error) {
 }
 
 func withLegacySerialSet(base usb.DeviceInfo, eventID byte, param []byte) error {
+	deviceIOMu.Lock()
+	defer deviceIOMu.Unlock()
+
 	ports, err := protocol.FindSonySerialPorts(base.VendorID, base.ProductID)
 	if err != nil {
 		return err
@@ -1116,6 +1138,9 @@ func headsetOnly(index int, label string, fn func(*hid.Device) error) error {
 }
 
 func withMouse(index int, fn func(*hid.Device) error) error {
+	deviceIOMu.Lock()
+	defer deviceIOMu.Unlock()
+
 	base, err := deviceByIndex(index)
 	if err != nil {
 		return err
@@ -1139,7 +1164,120 @@ func budsVolume(v *airoha.BudsVolumeInfo) *VolumeState {
 }
 
 func batteryCell(percent byte, status byte) *BatteryCell {
+	if percent > 100 {
+		return nil
+	}
 	return &BatteryCell{Percent: int(percent), Status: int(status)}
+}
+
+// BatterySnapshot describes battery levels for the tray icon tooltip and menu.
+type BatterySnapshot struct {
+	Connected bool
+	Model     string
+	IsBuds    bool
+	Battery   BatteryState
+	Cached    bool
+}
+
+// GetBatterySnapshot reads the current battery state for the first supported device.
+// It queries the device directly over HID/serial and falls back to kernel power_supply sysfs nodes if needed.
+func (s *Service) GetBatterySnapshot(index int) BatterySnapshot {
+	deviceIOMu.Lock()
+	defer deviceIOMu.Unlock()
+
+	devs, err := inzoneDevices()
+	if err != nil || len(devs) == 0 {
+		return BatterySnapshot{}
+	}
+	if index < 0 || index >= len(devs) {
+		index = 0
+	}
+	base := devs[index]
+	info := summarizeDevice(index, base)
+	snap := BatterySnapshot{
+		Connected: true,
+		Model:     info.Model,
+		IsBuds:    info.IsBuds,
+	}
+
+	if usb.IsLegacySerialHeadset(base.ProductID) {
+		if _, batt, _, _, err := readLegacySerialHeadsetState(base); err == nil && batt != nil {
+			snap.Battery.Headset = batteryCell(batt.Percent, batt.Status)
+			return snap
+		}
+	}
+
+	if dev, _, cleanup, err := openDevice(index); err == nil {
+		defer cleanup()
+		if info.IsBuds {
+			buds := airoha.OpenBuds(dev)
+			if bi, err := buds.GetBatteryQuick(); err == nil && bi != nil {
+				snap.Battery.Left = batteryCell(bi.LeftPercent, bi.LeftStatus)
+				snap.Battery.Right = batteryCell(bi.RightPercent, bi.RightStatus)
+				snap.Battery.Case = batteryCell(bi.CasePercent, bi.CaseStatus)
+				return snap
+			}
+		} else if isKBM(info.ProductID) {
+			if usb.IsMouse(info.ProductID) {
+				if batt, err := protocol.GetMouseBatteryInfo(dev); err == nil && batt != nil {
+					status := 0
+					if batt.IsCharging {
+						status = 1
+					}
+					snap.Battery.Headset = batteryCell(byte(batt.Percent), byte(status))
+					return snap
+				}
+			}
+		} else if _, batt, _, err := readHeadsetInfo(index, dev); err == nil && batt != nil {
+			snap.Battery.Headset = batteryCell(batt.Percent, batt.Status)
+			return snap
+		}
+	}
+
+	if sysBatt, ok := readSysfsBatteryState(base.VendorID, base.ProductID, info.IsBuds); ok {
+		snap.Battery = sysBatt
+		snap.Cached = true
+	}
+	return snap
+}
+
+func readSysfsBatteryState(vid, pid uint16, isBuds bool) (BatteryState, bool) {
+	var state BatteryState
+	var found bool
+	suffix := fmt.Sprintf("%04x_%04x", vid, pid)
+
+	readSlot := func(slot string) *BatteryCell {
+		baseDir := filepath.Join("/sys/class/power_supply", fmt.Sprintf("inzone_battery_%s_%s", slot, suffix))
+		presentRaw, err := os.ReadFile(filepath.Join(baseDir, "present"))
+		if err != nil || strings.TrimSpace(string(presentRaw)) != "1" {
+			return nil
+		}
+		capRaw, err := os.ReadFile(filepath.Join(baseDir, "capacity"))
+		if err != nil {
+			return nil
+		}
+		capVal, err := strconv.Atoi(strings.TrimSpace(string(capRaw)))
+		if err != nil || capVal < 0 || capVal > 100 {
+			return nil
+		}
+		statusVal := 0
+		if statusRaw, err := os.ReadFile(filepath.Join(baseDir, "status")); err == nil {
+			if strings.EqualFold(strings.TrimSpace(string(statusRaw)), "Charging") {
+				statusVal = 1
+			}
+		}
+		found = true
+		return &BatteryCell{Percent: capVal, Status: statusVal}
+	}
+
+	if isBuds {
+		state.Left = readSlot("left")
+		state.Right = readSlot("right")
+		state.Case = readSlot("case")
+	} else {
+		state.Headset = readSlot("headset")
+	}
+	return state, found
 }
 
 func devicePercent(value byte) int {

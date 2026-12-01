@@ -45,6 +45,15 @@ func (b *BudsDevice) GetBattery() (*BatteryInfo, error) {
 	return info.Battery, nil
 }
 
+// GetBatteryQuick queries only the battery notification without fetching model/firmware info.
+func (b *BudsDevice) GetBatteryQuick() (*BatteryInfo, error) {
+	n, err := QueryBudsEvent(b.dev, b.allocTx(), BudsEventBatteryInfo)
+	if err != nil {
+		return nil, err
+	}
+	return DecodeBattery(n.Param)
+}
+
 func (b *BudsDevice) GetStartupInfo() (*BudsStartupInfo, error) {
 	return GetBudsStartupInfo(b.dev, b.allocTx)
 }
