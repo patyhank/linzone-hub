@@ -90,6 +90,69 @@ export class BatteryCell {
     }
 }
 
+/**
+ * BatterySnapshot describes battery levels for the tray icon tooltip and menu.
+ */
+export class BatterySnapshot {
+    /**
+     * Creates a new BatterySnapshot instance.
+     * @param {Partial<BatterySnapshot>} [$$source = {}] - The source object to create the BatterySnapshot.
+     */
+    constructor($$source = {}) {
+        if (!("Connected" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["Connected"] = false;
+        }
+        if (!("Model" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["Model"] = "";
+        }
+        if (!("IsBuds" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["IsBuds"] = false;
+        }
+        if (!("Battery" in $$source)) {
+            /**
+             * @member
+             * @type {BatteryState}
+             */
+            this["Battery"] = (new BatteryState());
+        }
+        if (!("Cached" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["Cached"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BatterySnapshot instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {BatterySnapshot}
+     */
+    static createFrom($$source = {}) {
+        const $$createField3_0 = $$createType0;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Battery" in $$parsedSource) {
+            $$parsedSource["Battery"] = $$createField3_0($$parsedSource["Battery"]);
+        }
+        return new BatterySnapshot(/** @type {Partial<BatterySnapshot>} */($$parsedSource));
+    }
+}
+
 export class BatteryState {
     /**
      * Creates a new BatteryState instance.
@@ -134,10 +197,10 @@ export class BatteryState {
      * @returns {BatteryState}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType1;
-        const $$createField1_0 = $$createType1;
-        const $$createField2_0 = $$createType1;
-        const $$createField3_0 = $$createType1;
+        const $$createField0_0 = $$createType2;
+        const $$createField1_0 = $$createType2;
+        const $$createField2_0 = $$createType2;
+        const $$createField3_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("headset" in $$parsedSource) {
             $$parsedSource["headset"] = $$createField0_0($$parsedSource["headset"]);
@@ -332,8 +395,8 @@ export class DeviceState {
      * @returns {DeviceState}
      */
     static createFrom($$source = {}) {
-        const $$createField0_0 = $$createType2;
-        const $$createField7_0 = $$createType3;
+        const $$createField0_0 = $$createType3;
+        const $$createField7_0 = $$createType0;
         const $$createField8_0 = $$createType5;
         const $$createField9_0 = $$createType5;
         const $$createField10_0 = $$createType7;
@@ -813,10 +876,10 @@ export class VolumeState {
 }
 
 // Private type creation functions
-const $$createType0 = BatteryCell.createFrom;
-const $$createType1 = $Create.Nullable($$createType0);
-const $$createType2 = DeviceSummary.createFrom;
-const $$createType3 = BatteryState.createFrom;
+const $$createType0 = BatteryState.createFrom;
+const $$createType1 = BatteryCell.createFrom;
+const $$createType2 = $Create.Nullable($$createType1);
+const $$createType3 = DeviceSummary.createFrom;
 const $$createType4 = VolumeState.createFrom;
 const $$createType5 = $Create.Nullable($$createType4);
 const $$createType6 = AmbientState.createFrom;

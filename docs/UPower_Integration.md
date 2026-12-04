@@ -2,6 +2,13 @@
 
 LINZONE Hub reads device battery data from Sony HID / KBM protocols for in-app display.
 
+When enabled in Settings, the GUI also polls connected headsets and sends standard
+Freedesktop desktop notifications when a headset, left earbud, or right earbud
+reaches 50%, 25%, or 10%. The charging case is excluded. This uses the desktop
+notification service and works with KDE Plasma and other compatible Linux desktop
+environments; it does not depend on UPower or add a battery to the system battery
+list.
+
 To make the same battery appear under:
 
 ```text

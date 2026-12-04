@@ -20,12 +20,24 @@ export function FeatureMatrix() {
 }
 
 /**
+ * GetBatterySnapshot reads the current battery state for the first supported device.
+ * It queries the device directly over HID/serial and falls back to kernel power_supply sysfs nodes if needed.
+ * @param {number} index
+ * @returns {$CancellablePromise<$models.BatterySnapshot>}
+ */
+export function GetBatterySnapshot(index) {
+    return $Call.ByID(1124768766, index).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType2($result);
+    }));
+}
+
+/**
  * @param {number} index
  * @returns {$CancellablePromise<$models.DeviceState | null>}
  */
 export function GetDeviceState(index) {
     return $Call.ByID(2939368488, index).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType4($result);
     }));
 }
 
@@ -34,7 +46,7 @@ export function GetDeviceState(index) {
  */
 export function ListDevices() {
     return $Call.ByID(2495038762).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType6($result);
     }));
 }
 
@@ -263,7 +275,8 @@ export function SetSurround(index, enabled) {
 // Private type creation functions
 const $$createType0 = $models.FeatureStatus.createFrom;
 const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $models.DeviceState.createFrom;
-const $$createType3 = $Create.Nullable($$createType2);
-const $$createType4 = $models.DeviceSummary.createFrom;
-const $$createType5 = $Create.Array($$createType4);
+const $$createType2 = $models.BatterySnapshot.createFrom;
+const $$createType3 = $models.DeviceState.createFrom;
+const $$createType4 = $Create.Nullable($$createType3);
+const $$createType5 = $models.DeviceSummary.createFrom;
+const $$createType6 = $Create.Array($$createType5);
