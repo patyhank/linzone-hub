@@ -2,7 +2,6 @@ name: CI
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 jobs:
@@ -84,3 +83,11 @@ jobs:
           chown -R builder:builder "$workspace"
           sudo -u builder bash -lc "cd '$workspace/packaging/arch' && makepkg -f --noconfirm"
           sudo -u builder bash -lc "cd '$workspace/packaging/arch' && makepkg -f --noconfirm -p PKGBUILD.dkms"
+
+      - name: Upload Pacman packages
+        uses: actions/upload-artifact@v6
+        with:
+          name: linzone-hub-pacman-${{ github.sha }}
+          path: packaging/arch/*.pkg.tar.zst
+          if-no-files-found: error
+          retention-days: 30

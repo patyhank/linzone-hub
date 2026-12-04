@@ -197,17 +197,26 @@ static int inzone_send_kbm_get(struct inzone_battery *bat, u16 command)
 	return 0;
 }
 
-static void inzone_set_cell(struct inzone_battery *bat, enum inzone_battery_slot slot,
+static bool inzone_set_cell(struct inzone_battery *bat, enum inzone_battery_slot slot,
 			    u8 status, u8 capacity)
 {
+	int new_status;
+	bool changed;
+
 	if (capacity > 100)
-		return;
+		return false;
+
+	new_status = status == 1 ? POWER_SUPPLY_STATUS_CHARGING :
+				   POWER_SUPPLY_STATUS_DISCHARGING;
+	changed = !bat->present[slot] ||
+		  bat->capacity[slot] != capacity ||
+		  bat->status[slot] != new_status;
 
 	bat->present[slot] = true;
 	bat->capacity[slot] = capacity;
 	bat->capacity_level[slot] = inzone_capacity_level(capacity);
-	bat->status[slot] = status == 1 ? POWER_SUPPLY_STATUS_CHARGING :
-					   POWER_SUPPLY_STATUS_DISCHARGING;
+	bat->status[slot] = new_status;
+	return changed;
 }
 
 static int inzone_kbm_level_to_percent(u8 level)
@@ -250,7 +259,7 @@ static int inzone_refresh_locked(struct inzone_battery *bat)
 	bool was_present;
 	int percent;
 
-	if (time_before(jiffies, bat->last_update + msecs_to_jiffies(INZONE_CACHE_MS)))
+	if (time_before(jiffies, READ_ONCE(bat->last_update) + msecs_to_jiffies(INZONE_CACHE_MS)))
 		return 0;
 
 	if (bat->kind == INZONE_KIND_KBM) {
@@ -265,7 +274,7 @@ static int inzone_refresh_locked(struct inzone_battery *bat)
 		if (ret == 0 && bat->present[INZONE_SLOT_HEADSET] && was_present)
 			bat->capacity[INZONE_SLOT_HEADSET] = percent;
 
-		bat->last_update = jiffies;
+		WRITE_ONCE(bat->last_update, jiffies);
 		return 0;
 	}
 
@@ -273,7 +282,7 @@ static int inzone_refresh_locked(struct inzone_battery *bat)
 	if (ret)
 		return ret;
 
-	bat->last_update = jiffies;
+	WRITE_ONCE(bat->last_update, jiffies);
 	return 0;
 }
 
@@ -370,21 +379,22 @@ static int inzone_parse_battery_event(struct inzone_battery *bat, u8 *raw, int s
 		return 0;
 
 	if (bat->kind == INZONE_KIND_BUDS && param_len >= 6) {
-		inzone_set_cell(bat, INZONE_SLOT_LEFT, data[11], data[12]);
-		inzone_set_cell(bat, INZONE_SLOT_RIGHT, data[13], data[14]);
-		inzone_set_cell(bat, INZONE_SLOT_CASE, data[15], data[16]);
-		if (bat->supplies[INZONE_SLOT_LEFT].psy)
+		if (inzone_set_cell(bat, INZONE_SLOT_LEFT, data[11], data[12]) &&
+		    bat->supplies[INZONE_SLOT_LEFT].psy)
 			power_supply_changed(bat->supplies[INZONE_SLOT_LEFT].psy);
-		if (bat->supplies[INZONE_SLOT_RIGHT].psy)
+		if (inzone_set_cell(bat, INZONE_SLOT_RIGHT, data[13], data[14]) &&
+		    bat->supplies[INZONE_SLOT_RIGHT].psy)
 			power_supply_changed(bat->supplies[INZONE_SLOT_RIGHT].psy);
-		if (bat->supplies[INZONE_SLOT_CASE].psy)
+		if (inzone_set_cell(bat, INZONE_SLOT_CASE, data[15], data[16]) &&
+		    bat->supplies[INZONE_SLOT_CASE].psy)
 			power_supply_changed(bat->supplies[INZONE_SLOT_CASE].psy);
 	} else {
-		inzone_set_cell(bat, INZONE_SLOT_HEADSET, data[11], data[12]);
-		if (bat->supplies[INZONE_SLOT_HEADSET].psy)
+		if (inzone_set_cell(bat, INZONE_SLOT_HEADSET, data[11], data[12]) &&
+		    bat->supplies[INZONE_SLOT_HEADSET].psy)
 			power_supply_changed(bat->supplies[INZONE_SLOT_HEADSET].psy);
 	}
 
+	WRITE_ONCE(bat->last_update, jiffies);
 	complete(&bat->response_ready);
 	return 1;
 }
@@ -423,18 +433,24 @@ static int inzone_parse_kbm_event(struct inzone_battery *bat, u8 *raw, int size)
 		percent = inzone_kbm_level_to_percent(data[4]);
 		if (percent < 0)
 			return 0;
-		inzone_set_cell(bat, INZONE_SLOT_HEADSET, 0, percent);
-		if (bat->supplies[INZONE_SLOT_HEADSET].psy)
+		if (inzone_set_cell(bat, INZONE_SLOT_HEADSET, 0, percent) &&
+		    bat->supplies[INZONE_SLOT_HEADSET].psy)
 			power_supply_changed(bat->supplies[INZONE_SLOT_HEADSET].psy);
 		complete(&bat->response_ready);
 		return 1;
 	}
 
 	if (bat->pending_kbm_cmd == INZONE_KBM_CMD_GET_CHARGE_STATUS) {
-		if (len >= 1 && bat->present[INZONE_SLOT_HEADSET])
-			bat->status[INZONE_SLOT_HEADSET] = data[4] == 1 ?
+		if (len >= 1 && bat->present[INZONE_SLOT_HEADSET]) {
+			int new_status = data[4] == 1 ?
 				POWER_SUPPLY_STATUS_CHARGING :
 				POWER_SUPPLY_STATUS_DISCHARGING;
+			if (bat->status[INZONE_SLOT_HEADSET] != new_status) {
+				bat->status[INZONE_SLOT_HEADSET] = new_status;
+				if (bat->supplies[INZONE_SLOT_HEADSET].psy)
+					power_supply_changed(bat->supplies[INZONE_SLOT_HEADSET].psy);
+			}
+		}
 		complete(&bat->response_ready);
 		return 1;
 	}
@@ -539,8 +555,8 @@ static int inzone_probe(struct hid_device *hdev, const struct hid_device_id *id)
 	}
 
 	mutex_lock(&bat->lock);
-	(void)inzone_refresh_locked(bat);
-	inzone_notify_supplies(bat);
+	if (inzone_refresh_locked(bat) != 0)
+		inzone_notify_supplies(bat);
 	mutex_unlock(&bat->lock);
 
 	hid_info(hdev, "registered INZONE battery power_supply\n");

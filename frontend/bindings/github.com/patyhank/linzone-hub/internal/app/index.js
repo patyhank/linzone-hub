@@ -10,6 +10,7 @@ export {
 export {
     AmbientState,
     BatteryCell,
+    BatterySnapshot,
     BatteryState,
     DeviceState,
     DeviceSummary,
